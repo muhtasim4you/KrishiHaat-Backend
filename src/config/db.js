@@ -1,6 +1,6 @@
 import { MongoClient } from "mongodb";
 
-const DATABASE_NAME = "mpp";
+const DATABASE_NAME = "Krishihaat-backend";
 let client;
 let database;
 let connectionPromise;
