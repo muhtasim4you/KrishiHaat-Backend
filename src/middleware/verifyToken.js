@@ -1,4 +1,6 @@
 import { createRemoteJWKSet, jwtVerify } from "jose";
+import { getDB } from "../config/db.js";
+import { ObjectId } from "mongodb";
 
 let JWKS;
 
@@ -29,7 +31,24 @@ export async function verifyToken(req, res, next) {
 
     try {
         const { payload } = await jwtVerify(token, getJWKS());
-        req.user = payload;
+        let user = payload;
+
+        const userId = payload.sub;
+        if (userId) {
+            const db = getDB();
+            const filter = ObjectId.isValid(userId)
+                ? { _id: new ObjectId(userId) }
+                : { _id: userId };
+
+            const authUser = await db.collection("user").findOne(filter)
+                || await db.collection("users").findOne(filter);
+
+            if (authUser) {
+                user = { ...payload, ...authUser, sub: payload.sub };
+            }
+        }
+
+        req.user = user;
         next();
     } catch (error) {
         console.error("JWT verification failed:", error.message);
