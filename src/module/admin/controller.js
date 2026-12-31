@@ -36,7 +36,7 @@ export async function setUserVerification(req, res) {
     const user = await collection.findOne(filter);
     if (!user) return res.status(404).json({ message: "User not found" });
     if (user.role !== "operator") return res.status(400).json({ message: "Only operator accounts can be verified" });
-    const isVerified = req.body.isVerified === undefined ? !Boolean(user.isVerified) : req.body.isVerified;
+    const isVerified = req.body.isVerified === undefined ? !user.isVerified : req.body.isVerified;
     await collection.updateOne({ _id: user._id }, { $set: { isVerified, updatedAt: new Date() } });
     res.json({ success: true, isVerified });
 }

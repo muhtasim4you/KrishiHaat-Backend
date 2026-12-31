@@ -17,7 +17,7 @@ export async function assistant(req, res) {
         `${batch.title} | ${batch.cropName} | ${batch.district} | ${batch.availableKg} kg | ৳${batch.pricePerKg}/kg`,
     ).join("\n");
 
-    const model = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+    const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(process.env.GEMINI_API_KEY)}`;
     const response = await fetch(url, {
         method: "POST",

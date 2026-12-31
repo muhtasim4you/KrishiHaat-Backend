@@ -1,3 +1,4 @@
+import { ObjectId } from "mongodb";
 import Stripe from "stripe";
 import { getDB } from "../../config/db.js";
 
@@ -32,7 +33,7 @@ export async function getStripeSession(req, res) {
         if (!orderId) return res.status(404).json({ message: "Order not found" });
         const db = getDB();
         const orderFilter = /^[0-9a-fA-F]{24}$/.test(orderId)
-            ? { _id: new (await import("mongodb")).ObjectId(orderId) }
+            ? { _id: new ObjectId(orderId) }
             : { id: orderId };
         const order = await db.collection("orders").findOne(orderFilter);
         if (!order) return res.status(404).json({ message: "Order not found" });
@@ -74,7 +75,6 @@ export async function stripeWebhook(req, res) {
             const session = event.data.object;
             const orderId = session.metadata?.orderId;
             if (orderId) {
-                const { ObjectId } = await import("mongodb");
                 const filter = /^[0-9a-fA-F]{24}$/.test(orderId) ? { _id: new ObjectId(orderId) } : { id: orderId };
                 await db.collection("orders").updateOne(filter, {
                     $set: { status: "confirmed", paymentStatus: "paid", paidAt: now, updatedAt: now, stripePaymentIntentId: session.payment_intent },
@@ -89,12 +89,15 @@ export async function stripeWebhook(req, res) {
             const session = event.data.object;
             const orderId = session.metadata?.orderId;
             if (orderId) {
-                const { ObjectId } = await import("mongodb");
                 const filter = /^[0-9a-fA-F]{24}$/.test(orderId) ? { _id: new ObjectId(orderId) } : { id: orderId };
-                const order = await db.collection("orders").findOne(filter);
-                await db.collection("orders").updateOne(filter, { $set: { status: "failed", paymentStatus: "failed", updatedAt: now } });
+                // Only a pending order holds stock, so a repeated webhook cannot release it twice.
+                const order = await db.collection("orders").findOneAndUpdate(
+                    { ...filter, paymentStatus: "pending" },
+                    { $set: { status: "failed", paymentStatus: "failed", updatedAt: now } },
+                );
+                if (!order) return res.json({ received: true });
                 await db.collection("payments").updateOne({ orderId }, { $set: { status: "FAILED", updatedAt: now } });
-                if (order?.batchId && order?.quantityKg) {
+                if (order.batchId && order.quantityKg) {
                     await db.collection("batches").updateOne(
                         { _id: new ObjectId(order.batchId) },
                         { $inc: { availableKg: Number(order.quantityKg) }, $set: { updatedAt: now } },

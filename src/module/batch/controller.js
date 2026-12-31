@@ -48,13 +48,13 @@ export async function listBatches(req, res) {
     const filter = { status: { $ne: "cancelled" } };
 
     if (req.query.category) {
-        const crop = await getDB().collection("crops").findOne({ category: req.query.category });
-        if (crop) filter.cropId = crop.id || crop._id?.toString();
+        const crops = await getDB().collection("crops").find({ category: String(req.query.category) }).toArray();
+        filter.cropId = { $in: crops.map((crop) => crop.id || crop._id.toString()) };
     }
     if (req.query.district) filter.district = req.query.district;
     if (req.query.availableOnly === "true") filter.availableKg = { $gt: 0 };
     if (req.query.search) {
-        const search = String(req.query.search).trim();
+        const search = String(req.query.search).trim().replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
         filter.$or = [
             { title: { $regex: search, $options: "i" } },
             { cropName: { $regex: search, $options: "i" } },
@@ -105,6 +105,7 @@ export async function createBatch(req, res) {
         const batch = {
             cropId,
             cropName: crop.name,
+            category: crop.category,
             title: req.body.title.trim(),
             description: req.body.description.trim(),
             image: req.body.image.trim(),
@@ -118,6 +119,7 @@ export async function createBatch(req, res) {
             status: "open",
             operatorId: userId(req),
             operatorEmail: req.user.email,
+            operatorName: req.user.name,
             farmName: req.user.farmName || req.user.name || "Verified farm",
             createdAt: now,
             updatedAt: now,
@@ -158,6 +160,7 @@ export async function updateBatch(req, res) {
         const update = {
             cropId,
             cropName: crop.name,
+            category: crop.category,
             title: req.body.title.trim(),
             description: req.body.description.trim(),
             image: req.body.image.trim(),
@@ -205,6 +208,12 @@ export async function updateBatchStatus(req, res) {
         await getDB().collection("payments").updateMany(
             { batchId: batch._id.toString(), status: "VALID" },
             { $set: { status: "REFUND_PENDING", updatedAt: new Date() } },
+        );
+    }
+    if (req.body.status === "dispatched" || req.body.status === "delivered") {
+        await getDB().collection("orders").updateMany(
+            { batchId: batch._id.toString(), paymentStatus: "paid" },
+            { $set: { status: req.body.status, updatedAt: new Date() } },
         );
     }
     await batchesCollection().updateOne({ _id: batch._id }, { $set: { status: req.body.status, updatedAt: new Date() } });
