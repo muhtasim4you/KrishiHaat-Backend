@@ -24,3 +24,20 @@ export function serializeBatch(batch) {
         updatedAt: batch.updatedAt instanceof Date ? batch.updatedAt.toISOString() : batch.updatedAt,
     };
 }
+
+// Paid orders follow the status of their batch.
+export async function syncPaidOrders(batchId, batchStatus, orderId) {
+    const db = getDB();
+    const updatedAt = new Date();
+    const orders = { batchId, paymentStatus: "paid", ...(orderId && { _id: orderId }) };
+
+    if (batchStatus === "cancelled") {
+        await db.collection("orders").updateMany(orders, { $set: { status: "cancelled", paymentStatus: "refund_pending", updatedAt } });
+        await db.collection("payments").updateMany(
+            { batchId, status: "VALID", ...(orderId && { orderId: orderId.toString() }) },
+            { $set: { status: "REFUND_PENDING", updatedAt } },
+        );
+    } else if (batchStatus === "dispatched" || batchStatus === "delivered") {
+        await db.collection("orders").updateMany(orders, { $set: { status: batchStatus, updatedAt } });
+    }
+}

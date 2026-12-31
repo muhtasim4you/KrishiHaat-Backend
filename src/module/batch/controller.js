@@ -1,6 +1,11 @@
 import { ObjectId } from "mongodb";
 import { getDB } from "../../config/db.js";
-import { batchesCollection, batchFilter, serializeBatch, validObjectId } from "./model.js";
+import { batchesCollection, batchFilter, serializeBatch, syncPaidOrders, validObjectId } from "./model.js";
+
+const nextStatuses = {
+    open: ["dispatched", "cancelled"],
+    dispatched: ["delivered"],
+};
 
 function userId(req) {
     return req.user?.sub || req.user?._id?.toString();
@@ -141,6 +146,7 @@ export async function getMyBatches(req, res) {
 
 export async function updateBatch(req, res) {
     if (req.user?.role !== "operator") return res.status(403).json({ message: "Operator access is required" });
+    if (!isOperatorVerified(req)) return res.status(403).json({ message: "Operator account is not verified" });
     const batch = await batchesCollection().findOne(batchFilter(req.params.id));
     if (!batch) return res.status(404).json({ message: "Batch not found" });
     if (batch.operatorId !== userId(req)) return res.status(403).json({ message: "You can only edit your own batches" });
@@ -182,41 +188,40 @@ export async function updateBatch(req, res) {
 
 export async function deleteBatch(req, res) {
     if (req.user?.role !== "operator" && req.user?.role !== "admin") return res.status(403).json({ message: "Access denied" });
+    if (req.user.role === "operator" && !isOperatorVerified(req)) return res.status(403).json({ message: "Operator account is not verified" });
     const batch = await batchesCollection().findOne(batchFilter(req.params.id));
     if (!batch) return res.status(404).json({ message: "Batch not found" });
     if (req.user.role !== "admin" && batch.operatorId !== userId(req)) return res.status(403).json({ message: "You can only delete your own batches" });
-    const paidOrders = await getDB().collection("orders").countDocuments({ batchId: batch._id.toString(), paymentStatus: "paid" });
-    if (paidOrders > 0) return res.status(400).json({ message: "Batches with confirmed orders cannot be deleted" });
-    await batchesCollection().deleteOne({ _id: batch._id });
+    const activeOrders = await getDB().collection("orders").countDocuments({
+        batchId: batch._id.toString(),
+        paymentStatus: { $in: ["pending", "paid", "refund_pending"] },
+    });
+    if (activeOrders > 0) return res.status(400).json({ message: "Batches with confirmed or in-progress orders cannot be deleted" });
+    // A new order reserves stock first, so changed stock means someone just started checkout.
+    const result = await batchesCollection().deleteOne({ _id: batch._id, availableKg: batch.availableKg });
+    if (result.deletedCount === 0) return res.status(409).json({ message: "The batch changed. Please refresh and retry." });
     res.json({ success: true, message: "Batch deleted successfully" });
 }
 
 export async function updateBatchStatus(req, res) {
     if (req.user?.role !== "operator") return res.status(403).json({ message: "Operator access is required" });
-    const allowed = ["open", "dispatched", "delivered", "cancelled"];
-    if (!allowed.includes(req.body.status)) return res.status(400).json({ message: "Invalid batch status" });
-
+    if (!isOperatorVerified(req)) return res.status(403).json({ message: "Operator account is not verified" });
     const batch = await batchesCollection().findOne(batchFilter(req.params.id));
     if (!batch) return res.status(404).json({ message: "Batch not found" });
     if (batch.operatorId !== userId(req)) return res.status(403).json({ message: "You can only update your own batches" });
 
-    if (req.body.status === "cancelled") {
-        await getDB().collection("orders").updateMany(
-            { batchId: batch._id.toString(), paymentStatus: "paid" },
-            { $set: { status: "cancelled", paymentStatus: "refund_pending", updatedAt: new Date() } },
-        );
-        await getDB().collection("payments").updateMany(
-            { batchId: batch._id.toString(), status: "VALID" },
-            { $set: { status: "REFUND_PENDING", updatedAt: new Date() } },
-        );
+    const { status } = req.body;
+    if (!nextStatuses[batch.status]?.includes(status)) {
+        return res.status(400).json({ message: `A batch that is ${batch.status} cannot be changed to ${status}` });
     }
-    if (req.body.status === "dispatched" || req.body.status === "delivered") {
-        await getDB().collection("orders").updateMany(
-            { batchId: batch._id.toString(), paymentStatus: "paid" },
-            { $set: { status: req.body.status, updatedAt: new Date() } },
-        );
-    }
-    await batchesCollection().updateOne({ _id: batch._id }, { $set: { status: req.body.status, updatedAt: new Date() } });
+
+    // Update the batch before its orders, so a payment arriving now sees the new status.
+    const result = await batchesCollection().updateOne(
+        { _id: batch._id, status: batch.status },
+        { $set: { status, updatedAt: new Date() } },
+    );
+    if (result.matchedCount === 0) return res.status(409).json({ message: "The batch status changed. Please refresh and retry." });
+    await syncPaidOrders(batch._id.toString(), status);
     res.json({ success: true, message: "Batch status updated" });
 }
 

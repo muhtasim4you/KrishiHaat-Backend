@@ -1,6 +1,7 @@
 import { ObjectId } from "mongodb";
 import Stripe from "stripe";
 import { getDB } from "../../config/db.js";
+import { batchesCollection, batchFilter, syncPaidOrders } from "../batch/model.js";
 
 function stripeClient() {
     if (!process.env.STRIPE_SECRET_KEY) throw new Error("STRIPE_SECRET_KEY is not configured");
@@ -76,12 +77,19 @@ export async function stripeWebhook(req, res) {
             const orderId = session.metadata?.orderId;
             if (orderId) {
                 const filter = /^[0-9a-fA-F]{24}$/.test(orderId) ? { _id: new ObjectId(orderId) } : { id: orderId };
-                await db.collection("orders").updateOne(filter, {
+                // Only pending records change, so a repeated webhook cannot undo a later status.
+                await db.collection("orders").updateOne({ ...filter, paymentStatus: "pending" }, {
                     $set: { status: "confirmed", paymentStatus: "paid", paidAt: now, updatedAt: now, stripePaymentIntentId: session.payment_intent },
                 });
-                await db.collection("payments").updateOne({ orderId }, {
+                await db.collection("payments").updateOne({ orderId, status: "PENDING" }, {
                     $set: { status: "VALID", paidAt: now, updatedAt: now, stripePaymentIntentId: session.payment_intent },
                 });
+                // The batch may have been dispatched, cancelled or removed during checkout.
+                const order = await db.collection("orders").findOne(filter);
+                if (order) {
+                    const batch = await batchesCollection().findOne(batchFilter(order.batchId));
+                    await syncPaidOrders(order.batchId, batch?.status ?? "cancelled", order._id);
+                }
             }
         }
 
