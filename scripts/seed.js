@@ -11,9 +11,9 @@ const password = process.env.SEED_PASSWORD;
 const clientUrl = (process.env.CLIENT_URL || "http://localhost:3000").replace(/\/+$/, "");
 
 const accounts = {
-    rahim: { name: "Rahim Uddin", email: "rahim.operator@example.com", role: "operator", phone: "+8801700000001", district: "Rajshahi", address: "Charghat, Rajshahi", farmName: "Barind Growers Group" },
+    rakib: { name: "Rakib", email: "rakib@gmail.com", role: "operator", phone: "+8801700000001", district: "Rajshahi", address: "Charghat, Rajshahi", farmName: "Barind Growers Group" },
     nasrin: { name: "Nasrin Akter", email: "nasrin.operator@example.com", role: "operator", phone: "+8801700000002", district: "Khulna", address: "Dacope, Khulna", farmName: "Sundar Farmers Collective" },
-    mina: { name: "Mina Rahman", email: "mina.buyer@example.com", role: "user", phone: "+8801700000003", district: "Dhaka", address: "Dhanmondi, Dhaka" },
+    muhtasim: { name: "Muhtasim", email: "muhtasim@gmail.com", role: "user", phone: "+8801700000003", district: "Dhaka", address: "Dhanmondi, Dhaka" },
 };
 
 const photo = (id) => `https://images.unsplash.com/photo-${id}?auto=format&fit=crop&w=1200&q=80`;
@@ -31,18 +31,18 @@ const crops = [
 
 // [owner, crop, title, district, days until harvest, total kg, BDT per kg, minimum kg, delivery, status, ordered kg]
 const batches = [
-    ["rahim", "Himsagar Mango", "Rajshahi Himsagar Mango, early harvest", "Rajshahi", 150, 2000, 120, 5, 160, "open", 20],
-    ["rahim", "Himsagar Mango", "Chapai Himsagar, family orchard", "Chapai Nawabganj", 165, 900, 135, 5, 180, "open", 0],
-    ["rahim", "Red Tomato", "Bogura vine-ripened tomatoes", "Bogura", 40, 1200, 65, 5, 140, "open", 0],
-    ["rahim", "Sweet Pumpkin", "Rangpur sweet pumpkins", "Rangpur", 30, 1600, 48, 5, 150, "open", 0],
-    ["rahim", "Chinigura Rice", "Naogaon aromatic Chinigura rice", "Naogaon", 60, 2200, 92, 10, 190, "open", 0],
+    ["rakib", "Himsagar Mango", "Rajshahi Himsagar Mango, early harvest", "Rajshahi", 150, 2000, 120, 5, 160, "open", 20],
+    ["rakib", "Himsagar Mango", "Chapai Himsagar, family orchard", "Chapai Nawabganj", 165, 900, 135, 5, 180, "open", 0],
+    ["rakib", "Red Tomato", "Bogura vine-ripened tomatoes", "Bogura", 40, 1200, 65, 5, 140, "open", 0],
+    ["rakib", "Sweet Pumpkin", "Rangpur sweet pumpkins", "Rangpur", 30, 1600, 48, 5, 150, "open", 0],
+    ["rakib", "Chinigura Rice", "Naogaon aromatic Chinigura rice", "Naogaon", 60, 2200, 92, 10, 190, "open", 0],
     ["nasrin", "Sundarbans Honey", "Satkhira forest blossom honey", "Satkhira", 95, 360, 880, 2, 220, "open", 0],
     ["nasrin", "Hill Spice Mix", "Rangamati hill spices", "Rangamati", 55, 700, 160, 3, 140, "open", 0],
     ["nasrin", "Madhupur Pineapple", "Madhupur pineapples, summer harvest", "Tangail", 170, 800, 70, 5, 160, "open", 0],
     ["nasrin", "Sundarbans Honey", "Wild Sundarbans honey, first collection", "Khulna", 85, 30, 850, 2, 220, "open", 30],
-    ["rahim", "Red Tomato", "Mymensingh early tomatoes", "Mymensingh", 25, 40, 70, 5, 150, "open", 40],
+    ["rakib", "Red Tomato", "Mymensingh early tomatoes", "Mymensingh", 25, 40, 70, 5, 150, "open", 40],
     ["nasrin", "Fresh River Fish", "Pabna river fish harvest", "Pabna", -2, 300, 420, 2, 260, "dispatched", 5],
-    ["rahim", "Chinigura Rice", "Jashore Chinigura, new crop", "Jashore", -20, 1000, 95, 10, 200, "delivered", 25],
+    ["rakib", "Chinigura Rice", "Jashore Chinigura, new crop", "Jashore", -20, 1000, 95, 10, 200, "delivered", 25],
     ["nasrin", "Sweet Pumpkin", "Khulna field pumpkins", "Khulna", -30, 500, 45, 5, 150, "delivered", 15],
 ];
 
@@ -75,7 +75,7 @@ async function seedBatch(row, people, cropsByName) {
     const crop = cropsByName[cropName];
     if (await Batch.exists({ title, operatorEmail: operator.email })) return false;
 
-    const buyer = people.mina;
+    const buyer = people.muhtasim;
     await mongoose.connection.transaction(async (session) => {
         const [batch] = await Batch.create([{
             cropId: crop._id, cropName, category: crop.category, title, district,
