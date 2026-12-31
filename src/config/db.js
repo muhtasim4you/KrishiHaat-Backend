@@ -1,41 +1,21 @@
-import { MongoClient } from "mongodb";
+import mongoose from "mongoose";
 
-const DATABASE_NAME = process.env.MONGODB_DB_NAME || "krishihaat";
-let client;
-let database;
 let connectionPromise;
 
-export async function connectDB() {
-    if (database) return database;
-
+// The promise is cached so serverless invocations reuse one connection.
+export function connectDB() {
     if (!process.env.MONGODB_URI) {
-        throw new Error("MONGODB_URI is not configured");
+        return Promise.reject(new Error("MONGODB_URI is not configured"));
     }
 
-    if (!connectionPromise) {
-        client = new MongoClient(process.env.MONGODB_URI);
-
-        connectionPromise = client
-            .connect()
-            .then(() => {
-                database = client.db(DATABASE_NAME);
-                console.log("Successfully connected to MongoDB");
-                return database;
-            })
-            .catch((error) => {
-                client = undefined;
-                connectionPromise = undefined;
-                throw error;
-            });
-    }
+    connectionPromise ??= mongoose
+        .connect(process.env.MONGODB_URI, {
+            dbName: process.env.MONGODB_DB_NAME || "krishihaat",
+        })
+        .catch((error) => {
+            connectionPromise = undefined;
+            throw error;
+        });
 
     return connectionPromise;
-}
-
-export function getDB() {
-    if (!database) {
-        throw new Error("Database is not connected. Call connectDB() first.");
-    }
-
-    return database;
 }
