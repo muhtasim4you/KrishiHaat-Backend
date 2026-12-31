@@ -7,7 +7,6 @@ import orderRoutes from "./module/order/route.js";
 import paymentRoutes from "./module/payment/route.js";
 import adminRoutes from "./module/admin/route.js";
 import operatorRoutes from "./module/operator/route.js";
-import aiRoutes from "./module/ai/route.js";
 import { stripeWebhook } from "./module/payment/controller.js";
 
 const app = express();
@@ -34,7 +33,6 @@ app.use("/api/orders", orderRoutes);
 app.use("/api/payments", paymentRoutes);
 app.use("/api/admin", adminRoutes);
 app.use("/api/operator", operatorRoutes);
-app.use("/api/ai", aiRoutes);
 
 app.use((req, res) => {
     res.status(404).json({ message: "Route not found" });
